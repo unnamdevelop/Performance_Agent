@@ -1,0 +1,82 @@
+# .github/workflows/perf-test.yml — drop into your APPLICATION repo
+# Full pipeline: unit tests → spec change detection → JMX (regenerate or reuse) → JMeter → AI analysis → SLA gate
+
+name: Performance Tests
+
+on:
+  workflow_run:
+    workflows: ["Unit Tests"]
+    types: [completed]
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Load profile"
+        default: "load"
+        type: choice
+        options: [baseline, load, stress, spike, soak]
+      force_regenerate:
+        description: "Force JMX regeneration"
+        type: boolean
+        default: false
+
+jobs:
+  performance-test:
+    runs-on: ubuntu-latest
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests pyyaml
+
+      # KEY STEP — detects if spec changed to decide regenerate vs reuse
+      - name: Check if OpenAPI spec changed
+        id: spec_check
+        run: |
+          if git diff HEAD~1 --name-only | grep -q "openapi.yaml"; then
+            echo "SPEC_CHANGED=true" >> $GITHUB_ENV
+            echo "OpenAPI spec changed — JMX will be REGENERATED"
+          else
+            echo "SPEC_CHANGED=false" >> $GITHUB_ENV
+            echo "Spec unchanged — existing JMX will be REUSED (fast path)"
+          fi
+
+      - name: Run performance tests
+        env:
+          PERF_AGENT_URL: ${{ secrets.PERF_AGENT_URL }}
+          API_AUTH_USERNAME: ${{ vars.PERF_TEST_USERNAME }}
+          API_AUTH_PASSWORD: ${{ secrets.PERF_TEST_PASSWORD }}
+          CLIENT_CERT_PASSWORD: ${{ secrets.CLIENT_CERT_PASSWORD }}
+        run: |
+          python pipeline_runner.py \
+            --config perf-config.yaml \
+            --profile ${{ inputs.profile || 'load' }} \
+            ${{ (inputs.force_regenerate == 'true' || env.SPEC_CHANGED == 'true') && '--force-regenerate' || '' }}
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-report-${{ github.run_number }}
+          path: perf-results/
+          retention-days: 30
+
+      - name: Add to job summary
+        if: always()
+        run: |
+          if ls perf-results/*.md 1>/dev/null 2>&1; then
+            echo "## Performance Test Results" >> $GITHUB_STEP_SUMMARY
+            cat perf-results/*.md | head -60 >> $GITHUB_STEP_SUMMARY
+          fi

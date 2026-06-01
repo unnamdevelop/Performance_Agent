@@ -1,0 +1,19 @@
+# Secrets — NEVER commit
+.env
+
+# Generated results — per job
+jobs/workspaces/
+jobs/jmx_cache/
+
+# Reports
+perf-results/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# JMeter logs
+*.log
+*.jtl

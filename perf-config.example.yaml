@@ -1,0 +1,58 @@
+# ══════════════════════════════════════════════════════════════════
+# perf-config.yaml
+# Copy this into YOUR team's repo. Customise for your API.
+# This file is safe to commit — no secrets go here.
+# Secrets go in your CI/CD pipeline environment variables.
+# ══════════════════════════════════════════════════════════════════
+
+# ── Your team identity ────────────────────────────────────────────
+team:
+  name: "payments"                      # your team name
+
+# ── Your API details ──────────────────────────────────────────────
+api:
+  base_url: "https://payments-staging.company.com"
+
+  # Option A — OpenAPI spec as a public GitHub raw URL (recommended)
+  spec_url: "https://raw.githubusercontent.com/company/payments-api/main/openapi.yaml"
+
+  # Option B — local spec file in your repo (relative path)
+  # spec_file: "docs/openapi.yaml"
+
+  # Auth username — non-sensitive, safe to commit
+  # Password goes in CI secret: API_AUTH_PASSWORD
+  auth_username: "perf_tester"
+
+# ── Load profile to run ───────────────────────────────────────────
+# Options: baseline | load | stress | spike | soak
+# Always run baseline first (Golden Rule 1)
+profile: "load"
+
+# ── Load settings ─────────────────────────────────────────────────
+load:
+  threads     : 30      # concurrent virtual users
+  ramp_up_sec : 60      # seconds to reach full load (threads × 2s rule)
+  duration_sec: 300     # how long to hold full load (5 minutes)
+
+# ── SLA thresholds ────────────────────────────────────────────────
+# Set these BEFORE running tests (Golden Rule 3).
+# Your team decides what "acceptable" means for your API.
+sla:
+  p95_ms         : 500    # 95% of requests must complete within 500ms
+  p99_ms         : 1000   # 99% of requests must complete within 1000ms
+  error_rate_pct : 0.5    # max 0.5% error rate
+  throughput_min : 20.0   # minimum 20 requests per second
+
+# ── Certificate configuration ─────────────────────────────────────
+# No certs needed for standard HTTPS? Leave all false.
+# For self-signed CA: set server_ca_cert to cert file path in your repo.
+# For mTLS: set client_cert to .p12 file path. Password goes in CI secret.
+certs:
+  skip_ssl_verify: false
+  # server_ca_cert: "certs/server-ca.crt"
+  # client_cert   : "certs/client-cert.p12"
+
+# ── Notifications (optional) ──────────────────────────────────────
+notify:
+  # webhook_url: "https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK"
+  # email      : "payments-team@company.com"
